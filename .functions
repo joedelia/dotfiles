@@ -300,7 +300,9 @@ function connection-monitor() {
 
 # Dependabot merge all PRs
 function dependabot-merge-all() {
-  for i in $(gh pr list --limit 100 --json number --json author --jq '.[] | select(.author.login == "app/dependabot") | .number'); do
+  for pr in $(gh pr list --limit 100 --json number,author --jq '.[] | select(.author.login == "app/dependabot" or .author.login == "app/renovate") | "\(.number):\(.author.login)"'); do
+    i=${pr%%:*}
+    author=${pr#*:}
     echo "Merging PR #$i"
     gh pr review $i --approve
     gh pr merge $i --merge --delete-branch
@@ -309,8 +311,12 @@ function dependabot-merge-all() {
     merge_status=$?
 
     if [ $merge_status -ne 0 ]; then
-      gh pr comment $i --body "@dependabot recreate"
-      echo "Failed to merge PR #$i, will recreate"
+      if [ "$author" = "app/dependabot" ]; then
+        gh pr comment $i --body "@dependabot recreate"
+        echo "Failed to merge PR #$i, will recreate"
+      else
+        echo "Failed to merge PR #$i"
+      fi
     else
       echo "Merged PR #$i"
     fi
